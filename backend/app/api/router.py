@@ -1,0 +1,23 @@
+from fastapi import APIRouter
+from app.api.v1 import auth, users, properties, locations, enquiries, rentals, agreements, payments, maintenance, documents, notifications, storage, analytics, ai, admin, favourites, property_images, purchases, visits
+
+router = APIRouter()
+router.include_router(auth.router, prefix="/auth", tags=["Auth"])
+router.include_router(users.router, prefix="/users", tags=["Users"])
+router.include_router(properties.router, prefix="/properties", tags=["Properties"])
+router.include_router(locations.router, prefix="/locations", tags=["Locations"])
+router.include_router(enquiries.router, prefix="/enquiries", tags=["Enquiries"])
+router.include_router(rentals.router, prefix="/rentals", tags=["Rentals"])
+router.include_router(agreements.router, prefix="/agreements", tags=["Agreements"])
+router.include_router(payments.router, prefix="/payments", tags=["Payments"])
+router.include_router(maintenance.router, prefix="/maintenance", tags=["Maintenance"])
+router.include_router(documents.router, prefix="/documents", tags=["Documents"])
+router.include_router(notifications.router, prefix="/notifications", tags=["Notifications"])
+router.include_router(storage.router, prefix="/storage", tags=["Storage"])
+router.include_router(analytics.router, prefix="/analytics", tags=["Analytics"])
+router.include_router(ai.router, prefix="/ai", tags=["AI"])
+router.include_router(admin.router, prefix="/admin", tags=["Admin"])
+router.include_router(favourites.router, prefix="/favourites", tags=["Favourites"])
+router.include_router(property_images.router, prefix="/properties", tags=["Property Images"])
+router.include_router(purchases.router, prefix="/purchases", tags=["Purchases"])
+router.include_router(visits.router, prefix="/visits", tags=["Visits"])

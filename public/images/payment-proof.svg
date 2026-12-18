@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="900" viewBox="0 0 720 900">
+  <rect width="720" height="900" fill="#f1f5f9"/>
+  <rect x="70" y="70" width="580" height="760" rx="28" fill="#ffffff" stroke="#e2e8f0"/>
+  <circle cx="360" cy="170" r="42" fill="#dcfce7"/>
+  <path d="m342 170 13 13 25-27" fill="none" stroke="#15803d" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="360" y="246" text-anchor="middle" font-family="Arial, sans-serif" font-size="23" fill="#64748b">Payment successful</text>
+  <text x="360" y="315" text-anchor="middle" font-family="Arial, sans-serif" font-weight="bold" font-size="54" fill="#0f172a">₹24,000</text>
+  <line x1="120" y1="365" x2="600" y2="365" stroke="#e2e8f0" stroke-width="2"/>
+  <text x="120" y="417" font-family="Arial, sans-serif" font-size="18" fill="#64748b">Paid to</text>
+  <text x="600" y="417" text-anchor="end" font-family="Arial, sans-serif" font-weight="bold" font-size="19" fill="#0f172a">Karthik Raman</text>
+  <text x="120" y="467" font-family="Arial, sans-serif" font-size="18" fill="#64748b">UPI ID</text>
+  <text x="600" y="467" text-anchor="end" font-family="Arial, sans-serif" font-size="19" fill="#0f172a">karthik.raman@okhdfc</text>
+  <text x="120" y="517" font-family="Arial, sans-serif" font-size="18" fill="#64748b">Transaction ID</text>
+  <text x="600" y="517" text-anchor="end" font-family="Arial, sans-serif" font-size="17" fill="#0f172a">UPI-427894512093</text>
+  <text x="120" y="567" font-family="Arial, sans-serif" font-size="18" fill="#64748b">Date</text>
+  <text x="600" y="567" text-anchor="end" font-family="Arial, sans-serif" font-size="19" fill="#0f172a">10 Dec 2026, 7:22 PM</text>
+  <text x="120" y="617" font-family="Arial, sans-serif" font-size="18" fill="#64748b">Note</text>
+  <text x="600" y="617" text-anchor="end" font-family="Arial, sans-serif" font-size="18" fill="#0f172a">December rent</text>
+  <rect x="120" y="670" width="480" height="1" fill="#e2e8f0"/>
+  <text x="360" y="725" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" fill="#94a3b8">Sample payment proof for demonstration only</text>
+  <text x="360" y="755" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" fill="#94a3b8">No real financial transaction is represented.</text>
+</svg>

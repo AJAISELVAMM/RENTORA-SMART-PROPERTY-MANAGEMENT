@@ -1,0 +1,28 @@
+import { chromium } from 'playwright';
+const base = 'http://127.0.0.1:5173';
+const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+const page = await context.newPage();
+const errors = [];
+const warnings = [];
+const failed = [];
+page.on('console', (msg) => {
+  if (msg.type() === 'error') errors.push(msg.text());
+  if (msg.type() === 'warning') warnings.push(msg.text());
+});
+page.on('pageerror', (err) => errors.push('PAGEERROR: ' + err.message));
+page.on('requestfailed', (req) => failed.push(`${req.method()} ${req.url()} :: ${req.failure()?.errorText}`));
+await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(2500);
+console.log('TITLE:', await page.title());
+console.log('H1:', await page.locator('h1').first().textContent());
+console.log('BODY WIDTH:', await page.evaluate(() => ({ scroll: document.body.scrollWidth, inner: window.innerWidth })));
+console.log('CONSOLE ERRORS:', errors.length, errors.slice(0, 10));
+console.log('PAGE ERRORS:', warnings.length);
+console.log('FAILED REQUESTS:', failed.slice(0, 15));
+await page.screenshot({ path: 'screenshots/home-desktop.png', fullPage: true });
+await page.setViewportSize({ width: 390, height: 844 });
+await page.waitForTimeout(500);
+console.log('MOBILE OVERFLOW:', await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth, body: document.body.scrollWidth })));
+await page.screenshot({ path: 'screenshots/home-mobile.png', fullPage: false });
+await browser.close();

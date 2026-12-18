@@ -1,0 +1,58 @@
+# Environments & Secrets
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+firebase-service-account.json
+backend/firebase-service-account.json
+**/*firebase*adminsdk*.json
+**/*service-account*.json
+*.pem
+*.key
+*.p12
+
+# Local Databases & Backups
+*.db
+*.db-journal
+*.db-wal
+*.sqlite
+*.sqlite3
+*.sql
+*.dump
+
+# Private Documents, Signatures & Runtime Uploads
+backend/private_documents/
+backend/private_signatures/
+backend/uploads/
+
+# Python / Backend Generated & Caches
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Node / Frontend Generated & Caches
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+.browser-deps/
+playwright-report/
+test-results/
+
+# Development Media, Logs & Local Audit Artifacts
+screenshots/
+image-search/
+PROJECT_FILE_AUDIT.txt
+*.log
+.DS_Store
+Thumbs.db
