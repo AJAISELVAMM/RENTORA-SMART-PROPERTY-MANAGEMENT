@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     jwt_access_token_expire_minutes: int = 30
     jwt_refresh_token_expire_days: int = 7
     frontend_url: str = "http://localhost:5173"
-    cors_origins: str = "http://localhost:5173"
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,https://rentora-smart-property-management.vercel.app"
     resend_api_key: str = ""
     email_from: str = "Rentora <onboarding@resend.dev>"
     demo_access_enabled: bool = True
@@ -54,7 +54,16 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> list[str]:
-        return [x.strip() for x in self.cors_origins.split(",") if x.strip()]
+        origins: list[str] = []
+        candidates = [
+            *(x.strip().rstrip("/") for x in self.cors_origins.split(",") if x.strip()),
+            self.frontend_url.strip().rstrip("/"),
+            "https://rentora-smart-property-management.vercel.app",
+        ]
+        for origin in candidates:
+            if origin and origin.startswith(("http://", "https://")) and origin not in origins:
+                origins.append(origin)
+        return origins
 
 
 @lru_cache

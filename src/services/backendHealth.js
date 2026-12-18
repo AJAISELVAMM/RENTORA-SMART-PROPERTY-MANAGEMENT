@@ -80,6 +80,7 @@ function isRetryableStartupError(error) {
 
 export function isHealthyPayload(status, data) {
   if (status < 200 || status >= 300) return false
+  if (typeof data === 'string' && data.trim().startsWith('<')) return false
   if (data && typeof data === 'object' && 'success' in data && data.success === false) {
     return false
   }
@@ -147,9 +148,18 @@ export async function ensureBackendReady(options = {}) {
           try {
             const result = await requester(healthUrl, requestTimeout)
             if (isHealthyPayload(result?.status ?? 0, result?.data)) {
+              const waitedMs = Math.max(0, now() - startedAt)
               markBackendReady(now())
-              return { ready: true, waitedMs: Math.max(0, now() - startedAt), attempts: attempt, cached: false }
+              if (attempt > 1) {
+                console.info('[Rentora] Backend ready after wake-up', { url: healthUrl, attempts: attempt, waitedMs })
+              }
+              return { ready: true, waitedMs, attempts: attempt, cached: false }
             }
+            console.warn('[Rentora] Unexpected backend health response', {
+              url: healthUrl,
+              attempt,
+              status: result?.status ?? 0,
+            })
             lastError = new BackendWakeError('Rentora server returned an unexpected health response.', {
               status: result?.status ?? 503,
               retryable: Number(result?.status ?? 503) >= 500,
@@ -157,6 +167,14 @@ export async function ensureBackendReady(options = {}) {
           } catch (error) {
             const status = Number(error?.response?.status ?? error?.status ?? 0)
             const retryable = isRetryableStartupError(error)
+            console.warn('[Rentora] Backend health check failed', {
+              url: healthUrl,
+              attempt,
+              status,
+              code: error?.code || 'HEALTH_CHECK_ERROR',
+              retryable,
+              message: error?.message || 'Health check failed',
+            })
             lastError = new BackendWakeError(
               error?.message || 'Unable to reach Rentora server.',
               { status, retryable },
@@ -179,6 +197,12 @@ export async function ensureBackendReady(options = {}) {
           }
         }
 
+        console.error('[Rentora] Backend health check timed out', {
+          url: healthUrl,
+          attempts: attempt,
+          timeoutMs,
+          lastStatus: lastError?.status ?? 0,
+        })
         throw new BackendWakeError(
           'Unable to connect to the Rentora server right now. The server may still be starting up—please try signing in again in a moment.',
           {

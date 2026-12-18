@@ -1,5 +1,6 @@
 import { delay, fail, getDb, ok, sanitizeUser } from './api'
 import { getSessionUserId, resetDb, setSessionUserId } from '../utils/storage'
+import { API_BASE_URL } from './apiConfig'
 import { ensureBackendReady } from './backendHealth'
 import apiClient, {
   ACCESS_TOKEN_KEY as ACCESS_KEY,
@@ -54,6 +55,12 @@ export async function login({ email, password, remember = true }, options = {}) 
   try {
     await checkBackend({ onWaking })
   } catch (wakeError) {
+    console.error('[Rentora] Login aborted because backend readiness check failed', {
+      endpoint: `${API_BASE_URL}/auth/login`,
+      code: wakeError?.code || 'BACKEND_UNAVAILABLE',
+      status: wakeError?.status ?? 0,
+      message: wakeError?.message,
+    })
     return fail(
       wakeError?.message || 'Unable to connect to the Rentora server right now. Please try again in a moment.',
       wakeError?.code || 'BACKEND_UNAVAILABLE',
@@ -72,17 +79,30 @@ export async function login({ email, password, remember = true }, options = {}) 
       }
     }
   } catch (error) {
-    if (error?.isNetworkError || error?.isTimeout || Number(error?.status || 0) >= 500) {
+    const status = Number(error?.status || 0)
+    console.warn('[Rentora] Login request failed', {
+      endpoint: `${API_BASE_URL}/auth/login`,
+      status,
+      code: error?.code || 'LOGIN_FAILED',
+      isNetworkError: Boolean(error?.isNetworkError),
+      isTimeout: Boolean(error?.isTimeout),
+      message: error?.message,
+    })
+    if (status === 401 || status === 403) {
+      const msg = error.message || 'The email or password is incorrect.'
+      const code = status === 403 && msg.toLowerCase().includes('not verified')
+        ? 'EMAIL_NOT_VERIFIED'
+        : error.code || 'LOGIN_FAILED'
+      return fail(msg, code)
+    }
+    if (error?.isNetworkError || error?.isTimeout || status >= 500) {
       return fail(
         'Unable to reach the Rentora server right now. Please try again in a moment.',
         error?.isTimeout ? 'REQUEST_TIMEOUT' : 'BACKEND_UNAVAILABLE',
       )
     }
     const msg = error.message || 'The email or password is incorrect.'
-    const code = error.status === 403 && msg.toLowerCase().includes('not verified')
-      ? 'EMAIL_NOT_VERIFIED'
-      : error.code || 'LOGIN_FAILED'
-    return fail(msg, code)
+    return fail(msg, error.code || 'LOGIN_FAILED')
   }
   return fail('The email or password is incorrect.', 'INVALID_CREDENTIALS')
 }
