@@ -1,5 +1,6 @@
 import { fail, ok } from './api'
 import apiClient from './http'
+import { API_BASE_URL } from './apiConfig'
 
 export const PURCHASE_STATUS_LABELS = {
   VISIT_ACCEPTED: 'Visit Accepted',
@@ -257,8 +258,12 @@ export async function confirmPropertyHandover(purchaseId, { handoverDate, remark
 
 export async function fetchAuthorizedBlobUrl(apiPath) {
   const token = localStorage.getItem('rentora_access_token')
-  const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api/v1'
-  const res = await fetch(`${baseUrl}${apiPath}`, {
+  const baseUrl = API_BASE_URL.replace(/\/$/, '')
+  let normalized = String(apiPath || '').startsWith('/') ? String(apiPath) : `/${apiPath}`
+  if (normalized.startsWith('/api/v1/')) {
+    normalized = normalized.slice('/api/v1'.length)
+  }
+  const res = await fetch(`${baseUrl}${normalized}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   })
   if (!res.ok) {

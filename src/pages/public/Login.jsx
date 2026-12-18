@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -16,6 +16,7 @@ import {
 import { loginSchema } from '../../validations'
 import { useAuth } from '../../context/AuthContext'
 import { forgotPassword } from '../../services/authService'
+import { wakeBackend } from '../../services/backendHealth'
 import Input from '../../components/common/Input'
 import Button from '../../components/common/Button'
 import Modal from '../../components/common/Modal'
@@ -37,9 +38,14 @@ export default function Login({ initialForgotOpen = false }) {
   const [forgotError, setForgotError] = useState('')
   const [resetSent, setResetSent] = useState(false)
   const [demoLoading, setDemoLoading] = useState('')
+  const [wakingServer, setWakingServer] = useState(false)
+  const loginInFlightRef = useRef(false)
   const [verifyModal, setVerifyModal] = useState(null)
   const [verifyOtp, setVerifyOtp] = useState('')
   const [verifyingOtp, setVerifyingOtp] = useState(false)
+  useEffect(() => {
+    wakeBackend()
+  }, [])
   useEffect(() => {
     if (initialForgotOpen) {
       setForgotOpen(true)
@@ -63,22 +69,29 @@ export default function Login({ initialForgotOpen = false }) {
   }
 
   const submit = async (values) => {
+    if (loginInFlightRef.current) return
+    loginInFlightRef.current = true
     setServerError('')
     clearSessionNotice()
-    const response = await login(values)
-    if (response.success) finishLogin(response)
-    else if (response.code === 'EMAIL_NOT_VERIFIED') {
-      setServerError(response.message)
-      const resendRes = await resendVerification(values.email)
-      setVerifyModal({
-        email: values.email,
-        password: values.password,
-        remember: values.remember,
-        devOtp: resendRes.data?.devOtp || '',
-      })
-      setVerifyOtp('')
-    } else {
-      setServerError(response.message)
+    try {
+      const response = await login(values, { onWaking: setWakingServer })
+      if (response.success) finishLogin(response)
+      else if (response.code === 'EMAIL_NOT_VERIFIED') {
+        setServerError(response.message)
+        const resendRes = await resendVerification(values.email)
+        setVerifyModal({
+          email: values.email,
+          password: values.password,
+          remember: values.remember,
+          devOtp: resendRes.data?.devOtp || '',
+        })
+        setVerifyOtp('')
+      } else {
+        setServerError(response.message)
+      }
+    } finally {
+      setWakingServer(false)
+      loginInFlightRef.current = false
     }
   }
 
@@ -115,13 +128,23 @@ export default function Login({ initialForgotOpen = false }) {
   ]
 
   const demoLogin = async (account) => {
+    if (loginInFlightRef.current) return
+    loginInFlightRef.current = true
     setServerError('')
     clearSessionNotice()
     setDemoLoading(account.label)
-    const response = await login({ email: account.email, password: account.password, remember: true })
-    setDemoLoading('')
-    if (response.success) finishLogin(response)
-    else setServerError(response.message)
+    try {
+      const response = await login(
+        { email: account.email, password: account.password, remember: true },
+        { onWaking: setWakingServer },
+      )
+      if (response.success) finishLogin(response)
+      else setServerError(response.message)
+    } finally {
+      setWakingServer(false)
+      setDemoLoading('')
+      loginInFlightRef.current = false
+    }
   }
 
   const sendReset = async (event) => {
@@ -212,6 +235,17 @@ export default function Login({ initialForgotOpen = false }) {
             <h1 className="mt-4 font-display text-[24px] font-bold tracking-tight text-ink">Welcome back</h1>
             <p className="mt-1 text-[12px] text-muted">Sign in to your Rentora workspace.</p>
 
+            {wakingServer ? (
+              <div
+                className="mt-4 flex items-center gap-2 rounded-lg border border-accent/20 bg-accent-soft/60 px-3 py-2.5 text-[11px] font-medium text-ink"
+                role="status"
+                aria-live="polite"
+              >
+                <span className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-accent border-t-transparent" aria-hidden="true" />
+                <span>Connecting to Rentora server...</span>
+              </div>
+            ) : null}
+
             {(serverError || sessionNotice) ? (
               <div className="mt-4 rounded-lg border border-danger/20 bg-danger-soft px-3 py-2.5 text-[11px] font-medium text-danger" role="alert">
                 {serverError || sessionNotice}
@@ -246,8 +280,14 @@ export default function Login({ initialForgotOpen = false }) {
                   Forgot password?
                 </button>
               </div>
-              <Button type="submit" className="w-full" size="lg" loading={isSubmitting}>
-                Sign in <ArrowRight className="h-4 w-4" />
+              <Button
+                type="submit"
+                className="w-full"
+                size="lg"
+                loading={isSubmitting || wakingServer}
+                disabled={isSubmitting || wakingServer || Boolean(demoLoading)}
+              >
+                {wakingServer ? 'Connecting to Rentora server...' : 'Sign in'} {!wakingServer ? <ArrowRight className="h-4 w-4" /> : null}
               </Button>
             </form>
 
@@ -269,7 +309,7 @@ export default function Login({ initialForgotOpen = false }) {
                       key={account.label}
                       type="button"
                       onClick={() => demoLogin(account)}
-                      disabled={Boolean(demoLoading)}
+                      disabled={isSubmitting || wakingServer || Boolean(demoLoading)}
                       className="flex min-h-14 items-center justify-center gap-1.5 rounded-lg border border-accent/20 bg-accent-soft/40 px-2 text-[9.5px] font-semibold text-accent transition hover:border-accent/40 hover:bg-accent-soft disabled:opacity-60"
                     >
                       {demoLoading === account.label ? (

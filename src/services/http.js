@@ -1,11 +1,11 @@
 import axios from 'axios'
 import { setSessionUserId } from '../utils/storage'
+import { API_BASE_URL } from './apiConfig'
+import { markBackendReady, markBackendUnready } from './backendHealth'
 
 export const ACCESS_TOKEN_KEY = 'rentora_access_token'
 export const REFRESH_TOKEN_KEY = 'rentora_refresh_token'
 export const AUTH_NOTICE_KEY = 'rentora_auth_notice'
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1'
 
 const AUTH_SKIP_REFRESH_PATHS = [
   '/auth/login',
@@ -114,10 +114,19 @@ apiClient.interceptors.request.use((config) => {
 })
 
 apiClient.interceptors.response.use(
-  (response) => response.data,
+  (response) => {
+    markBackendReady()
+    return response.data
+  },
   async (error) => {
     const originalConfig = error.config
     const status = error.response?.status || 0
+
+    if (!error.response || status >= 502) {
+      markBackendUnready()
+    } else if (status > 0 && status < 500) {
+      markBackendReady()
+    }
 
     if (
       status === 401 &&
@@ -147,8 +156,10 @@ apiClient.interceptors.response.use(
 
     return Promise.reject({
       status,
+      isNetworkError: !error.response,
+      isTimeout: error.code === 'ECONNABORTED' || String(error.message || '').toLowerCase().includes('timeout'),
       message: error.response?.data?.detail || error.response?.data?.message || error.message || 'Network request failed.',
-      code: error.response?.data?.code || 'NETWORK_ERROR',
+      code: error.response?.data?.code || (error.response ? 'REQUEST_ERROR' : 'NETWORK_ERROR'),
     })
   },
 )

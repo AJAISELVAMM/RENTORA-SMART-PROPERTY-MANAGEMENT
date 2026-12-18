@@ -52,8 +52,8 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener('rentora:session-expired', handleSessionExpired)
   }, [])
 
-  const login = async (credentials) => {
-    const response = await authService.login(credentials)
+  const login = async (credentials, options) => {
+    const response = await authService.login(credentials, options)
     if (response.success) {
       clearSessionNotice()
       setUser(response.data.user)

@@ -1,9 +1,16 @@
+import { useEffect } from 'react'
 import { Toaster } from 'sonner'
 import { useTheme } from './context/ThemeContext'
 import AppRoutes from './routes/AppRoutes'
+import { wakeBackend } from './services/backendHealth'
 
 export default function App() {
   const { isDark } = useTheme()
+
+  useEffect(() => {
+    wakeBackend()
+  }, [])
+
   return (
     <>
       <AppRoutes />

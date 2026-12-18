@@ -1,4 +1,5 @@
 import { readDb } from '../utils/storage'
+import { API_BASE_URL } from './apiConfig'
 
 export const MOCK_DELAY = 180
 
@@ -43,4 +44,4 @@ export function includesText(value, search) {
 // Axios integration note:
 // Replace the mock implementation inside each service with an apiClient call.
 // All methods already return { success, data, message, error? }.
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1'
+export { API_BASE_URL }

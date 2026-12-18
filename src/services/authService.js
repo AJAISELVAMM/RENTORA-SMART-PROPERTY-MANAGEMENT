@@ -1,5 +1,6 @@
 import { delay, fail, getDb, ok, sanitizeUser } from './api'
 import { getSessionUserId, resetDb, setSessionUserId } from '../utils/storage'
+import { ensureBackendReady } from './backendHealth'
 import apiClient, {
   ACCESS_TOKEN_KEY as ACCESS_KEY,
   AUTH_NOTICE_KEY,
@@ -47,12 +48,23 @@ const roleRedirects = {
   buyer: '/user/dashboard',
 }
 
-export async function login({ email, password, remember = true }) {
+export async function login({ email, password, remember = true }, options = {}) {
+  const { onWaking, checkBackend = ensureBackendReady, postLogin = apiClient.post.bind(apiClient), fetchMe = apiClient.get.bind(apiClient) } = options
+
   try {
-    const loginResponse = await apiClient.post('/auth/login', { email, password })
+    await checkBackend({ onWaking })
+  } catch (wakeError) {
+    return fail(
+      wakeError?.message || 'Unable to connect to the Rentora server right now. Please try again in a moment.',
+      wakeError?.code || 'BACKEND_UNAVAILABLE',
+    )
+  }
+
+  try {
+    const loginResponse = await postLogin('/auth/login', { email, password })
     if (loginResponse?.success) {
       setBackendTokens(loginResponse.data)
-      const me = await apiClient.get('/auth/me')
+      const me = await fetchMe('/auth/me')
       const user = mapBackendUser(me?.data)
       if (user) {
         setSessionUserId(user.id, remember)
@@ -60,6 +72,12 @@ export async function login({ email, password, remember = true }) {
       }
     }
   } catch (error) {
+    if (error?.isNetworkError || error?.isTimeout || Number(error?.status || 0) >= 500) {
+      return fail(
+        'Unable to reach the Rentora server right now. Please try again in a moment.',
+        error?.isTimeout ? 'REQUEST_TIMEOUT' : 'BACKEND_UNAVAILABLE',
+      )
+    }
     const msg = error.message || 'The email or password is incorrect.'
     const code = error.status === 403 && msg.toLowerCase().includes('not verified')
       ? 'EMAIL_NOT_VERIFIED'
