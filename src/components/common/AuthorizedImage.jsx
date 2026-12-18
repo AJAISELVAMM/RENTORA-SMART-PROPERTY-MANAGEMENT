@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { resolveMediaUrl } from '../../services/apiConfig'
 import { fetchAuthorizedBlobUrl } from '../../services/http'
 
 function isProtectedApiUrl(src) {
@@ -7,7 +8,7 @@ function isProtectedApiUrl(src) {
 }
 
 export default function AuthorizedImage({ src, alt = '', fallbackSrc = '', className = '', ...props }) {
-  const [resolvedSrc, setResolvedSrc] = useState(() => (isProtectedApiUrl(src) ? '' : src || fallbackSrc))
+  const [resolvedSrc, setResolvedSrc] = useState(() => (isProtectedApiUrl(src) ? '' : resolveMediaUrl(src) || fallbackSrc))
 
   useEffect(() => {
     let active = true
@@ -17,7 +18,7 @@ export default function AuthorizedImage({ src, alt = '', fallbackSrc = '', class
       return undefined
     }
     if (!isProtectedApiUrl(src)) {
-      setResolvedSrc(src)
+      setResolvedSrc(resolveMediaUrl(src) || fallbackSrc || '')
       return undefined
     }
     fetchAuthorizedBlobUrl(src)

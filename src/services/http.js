@@ -1,6 +1,6 @@
 import axios from 'axios'
 import { setSessionUserId } from '../utils/storage'
-import { API_BASE_URL } from './apiConfig'
+import { API_BASE_URL, resolveMediaUrl } from './apiConfig'
 import { markBackendReady, markBackendUnready } from './backendHealth'
 
 export const ACCESS_TOKEN_KEY = 'rentora_access_token'
@@ -166,10 +166,16 @@ apiClient.interceptors.response.use(
 
 export async function fetchAuthorizedBlobUrl(pathOrUrl) {
   if (!pathOrUrl) return ''
-  if (/^(https?:|data:|blob:)/i.test(pathOrUrl) || pathOrUrl.startsWith('/images/') || pathOrUrl.startsWith('/uploads/')) {
+  if (/^(https?:|data:|blob:)/i.test(pathOrUrl) || pathOrUrl.startsWith('/images/')) {
     return pathOrUrl
   }
+  if (pathOrUrl.startsWith('/uploads/')) {
+    return resolveMediaUrl(pathOrUrl)
+  }
   let token = localStorage.getItem(ACCESS_TOKEN_KEY)
+  if (!token && localStorage.getItem(REFRESH_TOKEN_KEY)) {
+    token = await refreshAccessToken()
+  }
   const baseUrl = API_BASE_URL.replace(/\/$/, '')
   let normalized = pathOrUrl.startsWith('/') ? pathOrUrl : `/${pathOrUrl}`
   if (normalized.startsWith('/api/v1/')) {

@@ -256,17 +256,21 @@ export default function MyRentals() {
         setPayAmount(String(ctx.monthly_rent || ''))
       }
 
-      if (ctx.owner?.has_qr && ctx.owner?.qr_url) {
-        try {
-          const url = await fetchAuthorizedBlobUrl(ctx.owner.qr_url)
-          if (!active) {
-            if (url.startsWith('blob:')) URL.revokeObjectURL(url)
-            return
+      if (ctx.owner?.has_qr) {
+        if (ctx.owner.qr_signed_url) {
+          setQrBlobUrl(ctx.owner.qr_signed_url)
+        } else if (ctx.owner.qr_url) {
+          try {
+            const url = await fetchAuthorizedBlobUrl(ctx.owner.qr_url)
+            if (!active) {
+              if (url.startsWith('blob:')) URL.revokeObjectURL(url)
+              return
+            }
+            revokedUrl = url
+            setQrBlobUrl(url)
+          } catch {
+            if (active) setQrBlobUrl('')
           }
-          revokedUrl = url
-          setQrBlobUrl(url)
-        } catch {
-          if (active) setQrBlobUrl(ctx.owner.qr_signed_url || '')
         }
       }
     }
@@ -1010,7 +1014,9 @@ export default function MyRentals() {
                               </div>
                             ) : (
                               <p className="rounded-lg bg-surface2 p-3 text-center text-[10.5px] text-muted">
-                                Owner has not configured UPI QR image yet. Use the Owner UPI ID above.
+                                {payContext.owner.has_qr
+                                  ? 'Owner UPI QR image could not be loaded right now. Use the Owner UPI ID above or ask the owner to re-upload the QR.'
+                                  : 'Owner has not configured UPI QR image yet. Use the Owner UPI ID above.'}
                               </p>
                             )}
 

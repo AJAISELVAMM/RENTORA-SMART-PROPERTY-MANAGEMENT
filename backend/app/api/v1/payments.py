@@ -147,7 +147,22 @@ def save_upi_settings(data: OwnerUPISettings, db: Session = Depends(get_db), use
     settings.is_active = True
     db.commit()
     db.refresh(settings)
-    return {"success":True,"message":"UPI details saved","data":{"upi_id":owner.upi_id,"display_name":settings.display_name,"mobile_number":settings.mobile_number,"instructions":settings.instructions,"accepted_methods":[x for x in settings.accepted_methods.split(",") if x]},"meta":None}
+    qr_path = settings.qr_storage_path or owner.upi_qr_path
+    return {
+        "success": True,
+        "message": "UPI details saved",
+        "data": {
+            "upi_id": owner.upi_id,
+            "display_name": settings.display_name,
+            "mobile_number": settings.mobile_number,
+            "instructions": settings.instructions,
+            "accepted_methods": [x for x in settings.accepted_methods.split(",") if x],
+            "has_qr": bool(qr_path),
+            "qr_url": "/api/v1/payments/upi-qr/me" if qr_path else None,
+            "qr_signed_url": get_signed_url_if_available(qr_path) if qr_path else None,
+        },
+        "meta": None,
+    }
 
 
 @router.get("/upi-settings")
@@ -224,6 +239,7 @@ async def upload_upi_qr(file: UploadFile = File(...), db: Session = Depends(get_
             "height": qr_height,
             "has_qr": True,
             "qr_url": "/api/v1/payments/upi-qr/me",
+            "qr_signed_url": get_signed_url_if_available(stored.stored_ref),
         },
         "meta": {
             "resolution_warning": "Upload a clearer 400x400px or larger QR image for reliable scanning."

@@ -27,7 +27,7 @@ from app.schemas.property import (
     convert_area_to_sqft,
     normalize_purpose,
 )
-from app.api.v1.property_images import cleanup_property_folder
+from app.api.v1.property_images import cleanup_property_folder, resolve_property_image_url
 from app.services.storage_service import delete_stored_object
 
 router = APIRouter()
@@ -84,7 +84,7 @@ def serialize_many(rows: list[Property], db: Session, include_private_location: 
         images_by_prop.setdefault(img.property_id, []).append(
             {
                 "id": img.id,
-                "url": img.image_url,
+                "url": resolve_property_image_url(img),
                 "room": img.room_category,
                 "order": img.display_order,
                 "isCover": img.is_cover,

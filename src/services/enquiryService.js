@@ -1,4 +1,5 @@
 import { delay, fail, getDb, ok } from './api'
+import { resolveMediaUrl } from './apiConfig'
 import { nextId, writeDb } from '../utils/storage'
 import apiClient from './http'
 
@@ -64,7 +65,7 @@ function mapBackendEnquiry(e) {
             city: prop.city || '',
             state: prop.state || '',
           },
-          coverImage: prop.cover_image || '/images/apartment-2.jpg',
+          coverImage: resolveMediaUrl(prop.cover_image) || '/images/apartment-2.jpg',
           monthlyRent: Number(prop.monthly_rent || 0),
           sellingPrice: Number(prop.selling_price || 0),
         }

@@ -236,18 +236,21 @@ export async function getOwnerPaymentProfile(ownerIdOrPropertyId) {
       if (role === 'OWNER') {
         const response = await apiClient.get('/payments/upi-settings')
         if (response?.success) {
-          let qrCode = ''
-          if (response.data.has_qr) {
+          let qrCode = response.data.qr_signed_url || ''
+          let qrUnavailable = false
+          if (response.data.has_qr && !qrCode) {
             try {
               qrCode = await fetchAuthorizedBlobUrl(response.data.qr_url || '/payments/upi-qr/me')
             } catch {
-              qrCode = response.data.qr_signed_url || ''
+              qrCode = ''
+              qrUnavailable = true
             }
           }
           return ok({
             upiId: response.data.upi_id || '',
             qrCode,
             hasQr: Boolean(response.data.has_qr),
+            qrUnavailable,
             ownerName: response.data.display_name || '',
             mobileNumber: response.data.mobile_number || '',
             instructions: response.data.instructions || '',
@@ -264,18 +267,21 @@ export async function getOwnerPaymentProfile(ownerIdOrPropertyId) {
         if (propertyId) {
           const det = await apiClient.get(`/payments/upi-details/${propertyId}`)
           if (det?.success) {
-            let qrCode = ''
-            if (det.data.has_qr) {
+            let qrCode = det.data.qr_signed_url || ''
+            let qrUnavailable = false
+            if (det.data.has_qr && !qrCode) {
               try {
                 qrCode = await fetchAuthorizedBlobUrl(det.data.qr_url || `/payments/upi-qr/${propertyId}`)
               } catch {
-                qrCode = det.data.qr_signed_url || ''
+                qrCode = ''
+                qrUnavailable = true
               }
             }
             return ok({
               upiId: det.data.upi_id || '',
               qrCode,
               hasQr: Boolean(det.data.has_qr),
+              qrUnavailable,
               ownerName: det.data.display_name || '',
               mobileNumber: '',
               instructions: det.data.instructions || '',

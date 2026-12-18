@@ -1,4 +1,5 @@
 import { delay, fail, getDb, ok, sanitizeUser } from './api'
+import { resolveMediaUrl } from './apiConfig'
 import apiClient from './http'
 import { getProperty } from './propertyService'
 import { listAgreements } from './agreementService'
@@ -107,7 +108,18 @@ export async function listMyRentals() {
   if (localStorage.getItem('rentora_access_token')) {
     try {
       const res = await apiClient.get('/rentals/my-rentals')
-      if (res?.success) return ok(res.data || [], res.message)
+      if (res?.success) {
+        const normalized = (res.data || []).map((item) => ({
+          ...item,
+          property_summary: item.property_summary
+            ? {
+                ...item.property_summary,
+                cover_image: resolveMediaUrl(item.property_summary.cover_image) || '/images/apartment-2.jpg',
+              }
+            : item.property_summary,
+        }))
+        return ok(normalized, res.message)
+      }
       return ok([])
     } catch (error) {
       return fail(error.message || 'Could not load rentals', error.code)
@@ -119,7 +131,16 @@ export async function listMyRentals() {
 export async function getRentalPaymentContext(rentalId) {
   try {
     const res = await apiClient.get(`/rentals/my-rentals/${rentalId}/payment-context`)
-    if (res?.success) return ok(res.data, res.message)
+    if (res?.success) {
+      const ctx = res.data || {}
+      if (ctx.property?.cover_image) {
+        ctx.property = {
+          ...ctx.property,
+          cover_image: resolveMediaUrl(ctx.property.cover_image) || '/images/apartment-2.jpg',
+        }
+      }
+      return ok(ctx, res.message)
+    }
     return fail(res?.message || 'Could not load payment details')
   } catch (error) {
     return fail(error.message || 'Could not load payment details', error.code)
@@ -252,7 +273,7 @@ export async function listTenanciesForOwner(ownerId) {
             ? {
                 id: r.property_summary.id,
                 title: r.property_summary.title,
-                coverImage: r.property_summary.cover_image,
+                coverImage: resolveMediaUrl(r.property_summary.cover_image) || '/images/apartment-2.jpg',
                 location: { city: r.property_summary.city || '', address: r.property_summary.address || '' },
               }
             : null,

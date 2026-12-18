@@ -223,7 +223,7 @@ export default function OwnerAgreements() {
   }
 
   const handleDownloadAgreement = async (item) => {
-    if (item?.hasOriginalDocument || item?.hasDraftDocument || item?.hasFinalDocument) {
+    if (localStorage.getItem('rentora_access_token') || item?.hasOriginalDocument || item?.hasDraftDocument || item?.hasFinalDocument) {
       const res = await downloadAgreementFile(item.id, `${item.agreementNumber || item.id}.pdf`)
       if (res.success) return
     }

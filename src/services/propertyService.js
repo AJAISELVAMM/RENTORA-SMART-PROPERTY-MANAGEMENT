@@ -1,5 +1,6 @@
 import { delay, fail, getDb, ok, sanitizeUser } from './api'
 import { nextId, writeDb } from '../utils/storage'
+import { resolveMediaUrl } from './apiConfig'
 import apiClient, { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, refreshAccessToken } from './http'
 
 function hasBackendAuthSession() {
@@ -66,7 +67,7 @@ export function mapBackendProperty(property) {
     Array.isArray(property.images) && property.images.length
       ? property.images.map((img, index) => ({
           id: img.id || `img-${property.id}-${index}`,
-          url: img.url || img.image_url || '/images/apartment-2.jpg',
+          url: resolveMediaUrl(img.url || img.image_url) || '/images/apartment-2.jpg',
           room: img.room || img.room_category || 'Exterior',
           order: img.order ?? img.display_order ?? index,
           isCover: Boolean(img.isCover ?? img.is_cover ?? index === 0),

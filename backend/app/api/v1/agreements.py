@@ -27,6 +27,7 @@ from app.services.storage_service import (
     BUCKET_AGREEMENT_DOCUMENTS,
     commit_or_cleanup,
     delete_stored_object,
+    get_signed_url_if_available,
     read_stored_bytes,
     upload_bytes,
     validate_document_bytes,
@@ -739,33 +740,91 @@ async def signed(agreement_id:str,file:UploadFile=File(...),db:Session=Depends(g
         delete_stored_object(old_path)
     return {"success":True,"message":"Signed copy uploaded; legal validity is not asserted","data":out(a, db),"meta":None}
 
+def _ensure_rental_agreement_document_path(
+    db: Session,
+    agreement: RentalAgreement,
+    contract: RentalContract,
+    actor_id: str,
+) -> str:
+    target_path = (
+        agreement.final_signed_document_path
+        or agreement.original_document_path
+        or agreement.draft_document_path
+    )
+    if target_path:
+        return target_path
+    pdf_bytes = build_agreement_pdf_bytes(db, agreement, contract)
+    stored = upload_bytes(
+        logical_bucket=BUCKET_AGREEMENT_DOCUMENTS,
+        scope_id=f"rental/{agreement.id}",
+        filename=f"{agreement.agreement_number or agreement.id}-v{agreement.version}.pdf",
+        content=pdf_bytes,
+        content_type="application/pdf",
+        db=db,
+        actor_id=actor_id,
+        property_id=contract.property_id,
+        transaction_id=agreement.id,
+    )
+    agreement.draft_document_path = stored.stored_ref
+    commit_or_cleanup(db, stored.stored_ref)
+    return stored.stored_ref
+
+
+@router.get("/{agreement_id}/signed-url")
+def get_rental_agreement_signed_url(
+    agreement_id: str,
+    inline: bool = True,
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    a = db.get(RentalAgreement, agreement_id)
+    r = db.get(RentalContract, a.rental_contract_id) if a else None
+    if not r or (user.role != "ADMIN" and user.id not in {r.owner_id, r.tenant_id}):
+        raise HTTPException(403, "Not authorized")
+    target_path = _ensure_rental_agreement_document_path(db, a, r, user.id)
+    safe_name = Path(target_path).name.replace('"', "") or f"agreement-{agreement_id}.pdf"
+    signed_url = get_signed_url_if_available(
+        target_path,
+        expires_in=300,
+        download=False if inline else safe_name,
+    )
+    fallback_url = f"/api/v1/agreements/{agreement_id}/download?inline={'true' if inline else 'false'}"
+    return {
+        "success": True,
+        "message": "Agreement access URL",
+        "data": {
+            "signed_url": signed_url,
+            "fallback_url": fallback_url,
+            "filename": safe_name,
+            "expires_in": 300 if signed_url else None,
+        },
+        "meta": None,
+    }
+
+
 @router.get("/{agreement_id}/download")
-def download(agreement_id:str,db:Session=Depends(get_db),user=Depends(get_current_user)):
-    a=db.get(RentalAgreement,agreement_id);r=db.get(RentalContract,a.rental_contract_id) if a else None
-    if not r or (user.role!="ADMIN" and user.id not in {r.owner_id,r.tenant_id}):raise HTTPException(403,"Not authorized")
-    target_path = a.final_signed_document_path or a.original_document_path or a.draft_document_path
-    if not target_path:
-        pdf_bytes = build_agreement_pdf_bytes(db, a, r)
-        stored = upload_bytes(
-            logical_bucket=BUCKET_AGREEMENT_DOCUMENTS,
-            scope_id=f"rental/{agreement_id}",
-            filename=f"{a.agreement_number or agreement_id}-v{a.version}.pdf",
-            content=pdf_bytes,
-            content_type="application/pdf",
-            db=db,
-            actor_id=user.id,
-            property_id=r.property_id,
-            transaction_id=agreement_id,
-        )
-        a.draft_document_path = stored.stored_ref
-        commit_or_cleanup(db, stored.stored_ref)
-        target_path = stored.stored_ref
+def download(
+    agreement_id: str,
+    inline: bool = False,
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    a = db.get(RentalAgreement, agreement_id)
+    r = db.get(RentalContract, a.rental_contract_id) if a else None
+    if not r or (user.role != "ADMIN" and user.id not in {r.owner_id, r.tenant_id}):
+        raise HTTPException(403, "Not authorized")
+    target_path = _ensure_rental_agreement_document_path(db, a, r, user.id)
     raw = read_stored_bytes(target_path)
-    safe_name = Path(target_path).name.replace('"', '') or f"agreement-{agreement_id}.pdf"
+    safe_name = Path(target_path).name.replace('"', "") or f"agreement-{agreement_id}.pdf"
+    disposition = "inline" if inline else "attachment"
     return Response(
         content=raw,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="{safe_name}"', "Cache-Control": "no-store"},
+        headers={
+            "Content-Disposition": f'{disposition}; filename="{safe_name}"',
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
     )
 
 @router.post("/sale")
@@ -835,19 +894,69 @@ def generate_sale_pdf(agreement_id:str,db:Session=Depends(get_db),user=Depends(g
                     headers={"Content-Disposition":f'attachment; filename="sale-agreement-{agreement_id}-v{a.version}.pdf"'})
 
 
-@router.get("/sale/{agreement_id}/download")
-def download_sale_pdf(agreement_id:str,db:Session=Depends(get_db),user=Depends(get_current_user)):
-    a=db.get(SaleAgreement,agreement_id)
-    if not a or (user.role!="ADMIN" and user.id not in {a.seller_id,a.buyer_id}):
-        raise HTTPException(404,"Sale agreement not found")
+@router.get("/sale/{agreement_id}/signed-url")
+def get_sale_agreement_signed_url(
+    agreement_id: str,
+    inline: bool = True,
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    a = db.get(SaleAgreement, agreement_id)
+    if not a or (user.role != "ADMIN" and user.id not in {a.seller_id, a.buyer_id}):
+        raise HTTPException(403, "Not authorized")
     target = a.final_document_path or a.draft_document_path
     if not target:
-        raise HTTPException(404,"No sale agreement PDF stored yet")
-    raw = read_stored_bytes(target)
+        raise HTTPException(404, "No sale agreement PDF stored yet")
+    safe_name = f"{a.agreement_number or agreement_id}-v{a.version}.pdf"
+    signed_url = get_signed_url_if_available(
+        target,
+        expires_in=300,
+        download=False if inline else safe_name,
+    )
+    fallback_url = f"/api/v1/agreements/sale/{agreement_id}/download?inline={'true' if inline else 'false'}"
+    return {
+        "success": True,
+        "message": "Sale agreement access URL",
+        "data": {
+            "signed_url": signed_url,
+            "fallback_url": fallback_url,
+            "filename": safe_name,
+            "expires_in": 300 if signed_url else None,
+        },
+        "meta": None,
+    }
+
+
+@router.get("/sale/{agreement_id}/download")
+def download_sale_pdf(
+    agreement_id: str,
+    inline: bool = False,
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    a = db.get(SaleAgreement, agreement_id)
+    if not a or (user.role != "ADMIN" and user.id not in {a.seller_id, a.buyer_id}):
+        raise HTTPException(404, "Sale agreement not found")
+    target = a.final_document_path or a.draft_document_path
+    if not target:
+        raise HTTPException(404, "No sale agreement PDF stored yet")
+    try:
+        raw = read_stored_bytes(target)
+    except HTTPException:
+        if a.draft_document_path and target != a.draft_document_path:
+            raw = read_stored_bytes(a.draft_document_path)
+        else:
+            raise
+    safe_name = f"{a.agreement_number or agreement_id}-v{a.version}.pdf"
+    disposition = "inline" if inline else "attachment"
     return Response(
         content=raw,
         media_type="application/pdf",
-        headers={"Content-Disposition":f'attachment; filename="{a.agreement_number}-v{a.version}.pdf"', "Cache-Control":"no-store"},
+        headers={
+            "Content-Disposition": f'{disposition}; filename="{safe_name}"',
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
     )
 
 @router.post("/sale/{agreement_id}/send")

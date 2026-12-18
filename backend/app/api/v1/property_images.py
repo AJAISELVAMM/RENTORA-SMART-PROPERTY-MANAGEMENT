@@ -1,6 +1,6 @@
 import shutil
 from pathlib import Path
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Response, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -11,6 +11,9 @@ from app.services.storage_service import (
     BUCKET_PROPERTY_IMAGES,
     commit_or_cleanup,
     delete_stored_object,
+    detect_media_type,
+    read_stored_bytes,
+    resolve_public_url,
     upload_bytes,
     validate_image_bytes,
 )
@@ -19,6 +22,16 @@ router = APIRouter()
 
 UPLOAD_ROOT = Path(__file__).resolve().parents[3] / "uploads" / "property-images"
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
+
+
+def resolve_property_image_url(img: PropertyImage) -> str:
+    if (img.image_url or "").startswith("/images/") or (img.storage_path or "").startswith("/images/"):
+        return img.image_url
+    if (img.storage_path or "").startswith("sb://"):
+        resolved = resolve_public_url(img.storage_path, img.image_url)
+        if resolved:
+            return resolved
+    return img.image_url or f"/api/v1/properties/{img.property_id}/images/{img.id}/file"
 
 
 def serialize_property_images(db: Session, property_id: str) -> list[dict]:
@@ -30,7 +43,7 @@ def serialize_property_images(db: Session, property_id: str) -> list[dict]:
     return [
         {
             "id": img.id,
-            "url": img.image_url,
+            "url": resolve_property_image_url(img),
             "room": img.room_category,
             "order": img.display_order,
             "isCover": img.is_cover,
@@ -286,3 +299,27 @@ def delete_image(
         "data": serialize_property_images(db, property_id),
         "meta": None,
     }
+
+
+@router.get("/{property_id}/images/{image_id}/file")
+def get_property_image_file(
+    property_id: str,
+    image_id: str,
+    authorization: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    p = db.get(Property, property_id)
+    img = db.get(PropertyImage, image_id)
+    if not p or not img or img.property_id != property_id:
+        raise HTTPException(404, "Property image not found")
+    is_public = (p.approval_status or "").upper() in {"APPROVED", "PUBLISHED"} and (p.status or "").upper() != "DRAFT"
+    if not is_public:
+        if not authorization or not authorization.startswith("Bearer "):
+            raise HTTPException(403, "Not authorized")
+        user = get_current_user(authorization=authorization, db=db)
+        if user.role != "ADMIN" and p.owner_id != user.id:
+            raise HTTPException(403, "Not authorized")
+    raw = read_stored_bytes(img.storage_path)
+    media = detect_media_type(img.storage_path, raw)
+    cache_header = "public, max-age=3600" if is_public else "private, no-store"
+    return Response(content=raw, media_type=media, headers={"Cache-Control": cache_header})

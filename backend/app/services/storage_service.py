@@ -251,6 +251,29 @@ def _local_dest_for(logical_bucket: str, object_path: str) -> Path:
     return dest
 
 
+def _normalize_public_url(url: str | None) -> str | None:
+    if not url:
+        return None
+    cleaned = str(url).strip()
+    if cleaned.endswith("?"):
+        cleaned = cleaned[:-1]
+    return cleaned or None
+
+
+def resolve_public_url(stored_ref: str | None, fallback_url: str | None = None) -> str | None:
+    if stored_ref:
+        provider, bucket, obj_path = parse_storage_ref(stored_ref)
+        if provider == "supabase":
+            supa_url = get_settings().supabase_url.strip().rstrip("/")
+            if supa_url:
+                return f"{supa_url}/storage/v1/object/public/{bucket}/{obj_path.lstrip('/')}"
+            if fallback_url and fallback_url.startswith(("http://", "https://")):
+                return _normalize_public_url(fallback_url)
+    if fallback_url and fallback_url.startswith(("http://", "https://")):
+        return _normalize_public_url(fallback_url)
+    return fallback_url
+
+
 def upload_bytes(
     *,
     logical_bucket: str,
@@ -289,7 +312,8 @@ def upload_bytes(
         public_url: str | None = None
         if is_public:
             raw_pub = client.storage.from_(actual_bucket).get_public_url(object_path)
-            public_url = raw_pub.get("publicUrl") if isinstance(raw_pub, dict) else str(raw_pub)
+            raw_str = raw_pub.get("publicUrl") if isinstance(raw_pub, dict) else str(raw_pub)
+            public_url = _normalize_public_url(raw_str) or resolve_public_url(stored_ref)
     else:
         if settings.app_env.lower() == "production":
             raise HTTPException(
@@ -397,7 +421,12 @@ def read_stored_bytes(stored_ref: str) -> bytes:
     raise HTTPException(404, "Stored file not found")
 
 
-def get_signed_url_if_available(stored_ref: str | None, expires_in: int = 300) -> str | None:
+def get_signed_url_if_available(
+    stored_ref: str | None,
+    expires_in: int = 300,
+    *,
+    download: bool | str = False,
+) -> str | None:
     if not stored_ref:
         return None
     provider, bucket, obj_path = parse_storage_ref(stored_ref)
@@ -406,13 +435,37 @@ def get_signed_url_if_available(stored_ref: str | None, expires_in: int = 300) -
     client = create_supabase_client()
     if not client:
         return None
+    ttl = max(60, min(int(expires_in or 300), 3600))
     try:
-        res = client.storage.from_(bucket).create_signed_url(obj_path, expires_in)
+        storage_bucket = client.storage.from_(bucket)
+        if download:
+            try:
+                res = storage_bucket.create_signed_url(obj_path, ttl, {"download": download})
+            except TypeError:
+                res = storage_bucket.create_signed_url(obj_path, ttl)
+        else:
+            res = storage_bucket.create_signed_url(obj_path, ttl)
+        signed: str | None = None
         if isinstance(res, dict):
-            return res.get("signedURL") or res.get("signedUrl")
+            signed = res.get("signedURL") or res.get("signedUrl") or res.get("signed_url")
+        elif hasattr(res, "signed_url"):
+            signed = getattr(res, "signed_url", None)
+        if not signed:
+            return None
+        signed = str(signed).strip()
+        if signed.startswith("/"):
+            supa_url = get_settings().supabase_url.strip().rstrip("/")
+            if not supa_url:
+                return None
+            if signed.startswith("/object/"):
+                return f"{supa_url}/storage/v1{signed}"
+            if signed.startswith("/storage/v1/"):
+                return f"{supa_url}{signed}"
+            return f"{supa_url}/storage/v1/{signed.lstrip('/')}"
+        return signed
     except Exception:
+        logger.warning("Failed to create signed URL for bucket=%s path=%s", bucket, obj_path)
         return None
-    return None
 
 
 def delete_stored_object(stored_ref: str | None) -> None:

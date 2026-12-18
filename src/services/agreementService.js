@@ -1,4 +1,5 @@
 import { delay, fail, getDb, ok, sanitizeUser } from './api'
+import { resolveMediaUrl } from './apiConfig'
 import { nextId, writeDb } from '../utils/storage'
 import apiClient from './http'
 
@@ -75,7 +76,7 @@ function mapBackendAgreement(a) {
           title: prop.title,
           status: prop.status,
           location: { address: prop.address || '', city: prop.city || '', state: prop.state || '' },
-          coverImage: prop.cover_image || '/images/apartment-1.jpg',
+          coverImage: resolveMediaUrl(prop.cover_image) || '/images/apartment-1.jpg',
         }
       : null,
     owner: a.owner_summary || null,
@@ -303,8 +304,38 @@ export async function recordSaleSignature(id, role, signatureDataUrl, expectedVe
   return fail('Could not save signature.', 'SIGN_FAILED')
 }
 
+export async function getAgreementSignedUrl(id, { inline = true, isSale = false } = {}) {
+  try {
+    const endpoint = isSale ? `/agreements/sale/${id}/signed-url` : `/agreements/${id}/signed-url`
+    const res = await apiClient.get(endpoint, { params: { inline } })
+    if (res?.success && res?.data) {
+      return ok(res.data, res.message)
+    }
+    return fail(res?.message || 'Could not resolve agreement URL.')
+  } catch (error) {
+    return fail(error.message || 'Could not resolve agreement URL.', error.code || 'SIGNED_URL_FAILED')
+  }
+}
+
 export async function downloadAgreementFile(id, fileName = 'agreement.pdf', { inline = false, isSale = false } = {}) {
   try {
+    const signedRes = await getAgreementSignedUrl(id, { inline, isSale })
+    const signedUrl = signedRes?.success ? signedRes.data?.signed_url : null
+    if (signedUrl) {
+      if (inline) {
+        window.open(signedUrl, '_blank', 'noopener,noreferrer')
+        return ok(true, 'Agreement PDF opened.')
+      }
+      const a = document.createElement('a')
+      a.href = signedUrl
+      a.download = signedRes.data?.filename || fileName || 'agreement.pdf'
+      a.rel = 'noopener noreferrer'
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      return ok(true, 'Agreement PDF downloaded.')
+    }
+
     const endpoint = isSale ? `/agreements/sale/${id}/download` : `/agreements/${id}/download`
     const blob = await apiClient.get(endpoint, {
       params: inline ? { inline: true } : undefined,
@@ -323,7 +354,7 @@ export async function downloadAgreementFile(id, fileName = 'agreement.pdf', { in
       a.remove()
       setTimeout(() => URL.revokeObjectURL(url), 2000)
     }
-    return ok(true, 'Agreement PDF downloaded.')
+    return ok(true, inline ? 'Agreement PDF opened.' : 'Agreement PDF downloaded.')
   } catch (error) {
     return fail(error.message || 'Could not download agreement PDF.', error.code || 'DOWNLOAD_FAILED')
   }

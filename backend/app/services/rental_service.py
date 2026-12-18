@@ -28,6 +28,7 @@ from app.models.core import (
 )
 from app.services.storage_service import (
     BUCKET_AGREEMENT_DOCUMENTS,
+    resolve_public_url,
     upload_bytes,
 )
 from app.utils.pdf_generator import rental_agreement_pdf
@@ -111,17 +112,23 @@ def due_date_for_contract_period(
 
 def get_property_cover_image(db: Session, property_id: str) -> str:
     cover = db.scalar(
-        select(PropertyImage.image_url)
+        select(PropertyImage)
         .where(PropertyImage.property_id == property_id, PropertyImage.is_cover.is_(True))
         .order_by(PropertyImage.display_order.asc(), PropertyImage.created_at.asc())
     )
     if not cover:
         cover = db.scalar(
-            select(PropertyImage.image_url)
+            select(PropertyImage)
             .where(PropertyImage.property_id == property_id)
             .order_by(PropertyImage.display_order.asc(), PropertyImage.created_at.asc())
         )
-    return cover or "/images/apartment-2.jpg"
+    if not cover:
+        return "/images/apartment-2.jpg"
+    if (cover.storage_path or "").startswith("sb://"):
+        resolved = resolve_public_url(cover.storage_path, cover.image_url)
+        if resolved:
+            return resolved
+    return cover.image_url or f"/api/v1/properties/{cover.property_id}/images/{cover.id}/file"
 
 
 def get_contract_agreement(
